@@ -1,17 +1,27 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import './App.css';
-import { LESSONS, makeRound } from './lessons';
+import { LESSONS, PASS_ACCURACY, getLevels, loadDone, makeRound, saveDone } from './lessons';
 import Practice from './components/Practice';
 
 export default function App() {
   const [screen, setScreen] = useState('home'); // home | menu | practice
   const [lang, setLang] = useState('ko');
-  const [round, setRound] = useState(null); // { mode, lessonId, items, id }
+  const [round, setRound] = useState(null); // { idx, items, id }
   const [sound, setSound] = useState(true);
+  const [done, setDone] = useState(() => loadDone('ko'));
+  const levels = useMemo(() => getLevels(lang), [lang]);
 
-  const start = (mode, lessonId) => {
-    setRound({ mode, lessonId, items: makeRound(lang, mode, lessonId), id: Date.now() });
+  // idx번째 단계 시작 (0부터 셈)
+  const start = (idx) => {
+    const i = Math.max(0, Math.min(idx, levels.length - 1));
+    setRound({ idx: i, items: makeRound(levels[i]), id: Date.now() });
     setScreen('practice');
+  };
+
+  const complete = (accuracy) => {
+    if (accuracy < PASS_ACCURACY) return;
+    saveDone(lang, levels[round.idx].id);
+    setDone(loadDone(lang));
   };
 
   return (
@@ -23,7 +33,7 @@ export default function App() {
         <div className="top-actions">
           {screen === 'practice' && (
             <button className="small-btn" onClick={() => setScreen('menu')}>
-              ← 연습 고르기
+              ← 단계 고르기
             </button>
           )}
           {screen !== 'home' && (
@@ -42,19 +52,26 @@ export default function App() {
           <Home
             onPick={(l) => {
               setLang(l);
+              setDone(loadDone(l));
               setScreen('menu');
             }}
           />
         )}
-        {screen === 'menu' && <Menu lang={lang} onStart={start} />}
+        {screen === 'menu' && <Menu lang={lang} levels={levels} done={done} onStart={start} />}
         {screen === 'practice' && round && (
           <Practice
             key={round.id}
             lang={lang}
-            mode={round.mode}
+            level={levels[round.idx]}
+            levelNo={round.idx + 1}
+            levelCount={levels.length}
+            nextTitle={levels[round.idx + 1]?.title}
             items={round.items}
             sound={sound}
-            onRestart={() => start(round.mode, round.lessonId)}
+            onRestart={() => start(round.idx)}
+            onPrev={() => start(round.idx - 1)}
+            onNext={() => start(round.idx + 1)}
+            onComplete={complete}
             onMenu={() => setScreen('menu')}
           />
         )}
@@ -95,46 +112,51 @@ function Home({ onPick }) {
   );
 }
 
-function Menu({ lang, onStart }) {
-  const data = LESSONS[lang];
+const SECTIONS = [
+  { mode: 'position', name: '자리 연습', sub: '한 글자씩 천천히' },
+  { mode: 'words', name: '낱말 연습', sub: '짧은 단어' },
+  { mode: 'sentences', name: '짧은 글 연습', sub: '짧은 문장' },
+];
+
+function Menu({ lang, levels, done, onStart }) {
+  // 아직 안 끝낸 첫 단계를 '이어서 하기'로 추천
+  const nextIdx = levels.findIndex((l) => !done.includes(l.id));
   return (
     <div className="menu">
-      <h1>{data.name} 연습 고르기</h1>
-
-      <section>
-        <h2>
-          <span className="step">1단계</span> 자리 연습 <small>한 글자씩 천천히</small>
-        </h2>
-        <div className="lesson-grid">
-          {data.position.map((l, i) => (
-            <button key={l.id} className="lesson-btn" onClick={() => onStart('position', l.id)}>
-              <span className="lesson-no">{i + 1}</span>
-              <span className="lesson-title">{l.title}</span>
-              <span className="lesson-desc">{l.desc}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <h2>
-          <span className="step">2단계</span> 낱말 연습 <small>짧은 단어</small>
-        </h2>
-        <button className="lesson-btn wide" onClick={() => onStart('words')}>
-          <span className="lesson-title">낱말 연습 시작</span>
-          <span className="lesson-desc">예: {data.words.slice(0, 4).join(', ')} …</span>
+      <h1>{LESSONS[lang].name} 단계 고르기</h1>
+      <p className="lead">
+        1단계부터 차례로 올라가요. 정확도 {PASS_ACCURACY}%를 넘으면 ✓ 완료 표시가 붙어요.
+      </p>
+      {nextIdx >= 0 && (
+        <button className="big-btn primary continue" onClick={() => onStart(nextIdx)}>
+          ▶ {nextIdx + 1}단계 「{levels[nextIdx].title}」 {nextIdx === 0 ? '시작하기' : '이어서 하기'}
         </button>
-      </section>
+      )}
 
-      <section>
-        <h2>
-          <span className="step">3단계</span> 짧은 글 연습 <small>짧은 문장</small>
-        </h2>
-        <button className="lesson-btn wide" onClick={() => onStart('sentences')}>
-          <span className="lesson-title">짧은 글 연습 시작</span>
-          <span className="lesson-desc">예: {data.sentences.slice(0, 2).join('  ')} …</span>
-        </button>
-      </section>
+      {SECTIONS.map((sec) => (
+        <section key={sec.mode}>
+          <h2>
+            {sec.name} <small>{sec.sub}</small>
+          </h2>
+          <div className="lesson-grid">
+            {levels.map((l, i) =>
+              l.mode !== sec.mode ? null : (
+                <button
+                  key={l.id}
+                  className={`lesson-btn ${done.includes(l.id) ? 'done' : ''} ${i === nextIdx ? 'next' : ''}`}
+                  onClick={() => onStart(i)}
+                >
+                  <span className="lesson-no">{done.includes(l.id) ? '✓' : i + 1}</span>
+                  <span className="lesson-title">
+                    {i + 1}단계 · {l.title}
+                  </span>
+                  <span className="lesson-desc">{l.desc}</span>
+                </button>
+              )
+            )}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

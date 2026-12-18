@@ -1,3 +1,5 @@
+import { analyzeChar } from './hangul';
+
 // 연습 내용. 단어나 문장을 자유롭게 추가·수정해도 됩니다.
 
 export const LESSONS = {
@@ -44,6 +46,27 @@ export const LESSONS = {
 };
 
 export const ROUND_SIZE = { position: 20, words: 10, sentences: 5 };
+export const PASS_ACCURACY = 80; // 이 정확도 이상이면 '완료'로 보고 다음 단계를 권함
+
+const keyCount = (s) => [...s].reduce((n, ch) => n + analyzeChar(ch).keys.length, 0);
+const byLength = (arr) => [...arr].sort((a, b) => keyCount(a) - keyCount(b));
+const halves = (arr) => [arr.slice(0, Math.ceil(arr.length / 2)), arr.slice(Math.ceil(arr.length / 2))];
+
+// 쉬운 것부터 어려운 것까지 한 줄로 세운 단계 목록
+// 자리 연습 → 낱말(짧은 것 → 긴 것) → 짧은 글(짧은 것 → 긴 것)
+export function getLevels(lang) {
+  const d = LESSONS[lang];
+  const [w1, w2] = halves(byLength(d.words));
+  const [s1, s2] = halves(byLength(d.sentences));
+  const sample = (pool, sep) => pool.slice(0, sep === ', ' ? 4 : 2).join(sep) + ' …';
+  return [
+    ...d.position.map((p) => ({ id: `pos-${p.id}`, mode: 'position', title: p.title, desc: p.desc, chars: p.chars })),
+    { id: 'words-1', mode: 'words', title: '낱말 (쉬움)', desc: sample(w1, ', '), pool: w1 },
+    { id: 'words-2', mode: 'words', title: '낱말 (어려움)', desc: sample(w2, ', '), pool: w2 },
+    { id: 'sent-1', mode: 'sentences', title: '짧은 글 (쉬움)', desc: sample(s1, '  '), pool: s1 },
+    { id: 'sent-2', mode: 'sentences', title: '짧은 글 (어려움)', desc: sample(s2, '  '), pool: s2 },
+  ];
+}
 
 const shuffle = (arr) => {
   const a = [...arr];
@@ -55,10 +78,9 @@ const shuffle = (arr) => {
 };
 
 // 한 번 연습할 문제 목록 만들기
-export function makeRound(lang, mode, lessonId) {
-  const data = LESSONS[lang];
-  if (mode === 'position') {
-    const chars = data.position.find((l) => l.id === lessonId).chars.split('');
+export function makeRound(level) {
+  if (level.mode === 'position') {
+    const chars = level.chars.split('');
     const items = [];
     while (items.length < ROUND_SIZE.position) {
       const c = chars[Math.floor(Math.random() * chars.length)];
@@ -66,5 +88,25 @@ export function makeRound(lang, mode, lessonId) {
     }
     return items;
   }
-  return shuffle(data[mode]).slice(0, ROUND_SIZE[mode]);
+  return shuffle(level.pool).slice(0, ROUND_SIZE[level.mode]);
+}
+
+// 끝낸 단계 기억하기 (이 컴퓨터의 브라우저에 저장)
+const storeKey = (lang) => `typing-done-${lang}`;
+export function loadDone(lang) {
+  try {
+    return JSON.parse(localStorage.getItem(storeKey(lang))) || [];
+  } catch {
+    return [];
+  }
+}
+export function saveDone(lang, id) {
+  const done = loadDone(lang);
+  if (!done.includes(id)) {
+    try {
+      localStorage.setItem(storeKey(lang), JSON.stringify([...done, id]));
+    } catch {
+      // 저장이 안 되는 환경이면 넘어감
+    }
+  }
 }

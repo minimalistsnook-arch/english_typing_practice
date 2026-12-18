@@ -3,6 +3,7 @@ import { analyzeChar, FINGER_NAMES, KEY_BY_CODE, shiftCodeFor } from '../hangul'
 import Keyboard from './Keyboard';
 import Hands from './Hands';
 import { playCorrect, playWrong, playFinish } from '../sound';
+import { PASS_ACCURACY } from '../lessons';
 
 const initial = {
   itemIdx: 0,
@@ -18,7 +19,9 @@ const initial = {
   finished: false,
 };
 
-export default function Practice({ lang, mode, items, sound, onRestart, onMenu }) {
+export default function Practice(props) {
+  const { lang, level, levelNo, levelCount, items, sound, onPrev, onNext, onComplete } = props;
+  const mode = level.mode;
   const analyzed = useMemo(() => items.map((s) => [...s].map(analyzeChar)), [items]);
   const [st, setSt] = useState(initial);
   const [shiftOn, setShiftOn] = useState(false);
@@ -35,6 +38,8 @@ export default function Practice({ lang, mode, items, sound, onRestart, onMenu }
       }
       if (!KEY_BY_CODE[e.code]) return;
       e.preventDefault();
+      // 마우스로 누른 버튼이 Space·Enter에 다시 눌리지 않도록
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       const s = ref.current;
       if (e.repeat || s.itemDone || s.finished) return;
 
@@ -107,8 +112,36 @@ export default function Practice({ lang, mode, items, sound, onRestart, onMenu }
     return () => clearTimeout(t);
   }, [st.wrongCode, st.errors]);
 
+  const total = st.correct + st.errors;
+  const accuracy = total ? Math.round((st.correct / total) * 100) : 100;
+
+  // 끝까지 마치면 결과를 알림 (정확도가 기준 이상이면 '완료' 표시)
+  useEffect(() => {
+    if (st.finished) onComplete(accuracy);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.finished]);
+
+  const levelBar = (
+    <div className="level-bar">
+      <button className="small-btn" onClick={onPrev} disabled={levelNo <= 1}>
+        ◀ 이전 단계
+      </button>
+      <span className="level-name">
+        <b>{levelNo}단계</b> / {levelCount} · {level.title}
+      </span>
+      <button className="small-btn" onClick={onNext} disabled={levelNo >= levelCount}>
+        다음 단계 ▶
+      </button>
+    </div>
+  );
+
   if (st.finished) {
-    return <Result st={st} onRestart={onRestart} onMenu={onMenu} />;
+    return (
+      <>
+        {levelBar}
+        <Result st={st} accuracy={accuracy} {...props} />
+      </>
+    );
   }
 
   const chars = analyzed[st.itemIdx];
@@ -118,6 +151,7 @@ export default function Practice({ lang, mode, items, sound, onRestart, onMenu }
 
   return (
     <div className="practice">
+      {levelBar}
       <div className="progress-row">
         <span>
           {st.itemIdx + 1} / {items.length} 번째
@@ -186,18 +220,40 @@ function Instruction({ current, lang }) {
   );
 }
 
-function Result({ st, onRestart, onMenu }) {
-  const total = st.correct + st.errors;
-  const accuracy = total ? Math.round((st.correct / total) * 100) : 100;
+function Result({ st, accuracy, levelNo, levelCount, nextTitle, onRestart, onMenu, onPrev, onNext }) {
   const minutes = Math.max((st.endTime - (st.startTime ?? st.endTime)) / 60000, 1 / 60);
   const speed = Math.round(st.correct / minutes);
-  const stars = accuracy >= 95 ? 3 : accuracy >= 80 ? 2 : 1;
-  const praise = ['한 번 더 하면 더 잘하실 거예요!', '아주 잘하셨어요!', '정말 훌륭해요! 최고예요!'][stars - 1];
+  const stars = accuracy >= 95 ? 3 : accuracy >= PASS_ACCURACY ? 2 : 1;
+  const passed = accuracy >= PASS_ACCURACY;
+  const isLast = levelNo >= levelCount;
+  const goUp = passed && !isLast;
+
+  let praise = ['한 번 더 하면 더 잘하실 거예요!', '아주 잘하셨어요!', '정말 훌륭해요! 최고예요!'][stars - 1];
+  let note = `정확도가 ${PASS_ACCURACY}%를 넘으면 다음 단계로 올라가요. 한 번 더 해볼까요?`;
+  if (goUp) note = `${levelNo}단계 완료! 이제 ${levelNo + 1}단계 「${nextTitle}」로 올라가요.`;
+  if (passed && isLast) {
+    praise = '🎉 모든 단계를 마치셨어요!';
+    note = '정말 대단해요. 좋아하는 단계를 골라 계속 연습해 보세요.';
+  }
+
+  // Enter 키로 가장 큰 버튼을 누를 수 있게
+  const primary = goUp ? onNext : onRestart;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        primary();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [primary]);
 
   return (
     <div className="result">
       <div className="stars">{'★'.repeat(stars)}<span className="dim">{'★'.repeat(3 - stars)}</span></div>
       <h2>{praise}</h2>
+      <p className={`result-note ${goUp ? 'up' : ''}`}>{note}</p>
       <div className="stats">
         <div>
           <span>정확도</span>
@@ -213,11 +269,36 @@ function Result({ st, onRestart, onMenu }) {
         </div>
       </div>
       <div className="result-buttons">
-        <button className="big-btn primary" onClick={onRestart}>
-          다시 하기
-        </button>
+        {goUp ? (
+          <>
+            <button className="big-btn primary" onClick={onNext}>
+              다음 단계로 ▶ <small>(Enter)</small>
+            </button>
+            <button className="big-btn" onClick={onRestart}>
+              다시 하기
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="big-btn primary" onClick={onRestart}>
+              다시 하기 <small>(Enter)</small>
+            </button>
+            {!isLast && (
+              <button className="big-btn" onClick={onNext}>
+                다음 단계로 ▶
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="result-buttons">
+        {levelNo > 1 && (
+          <button className="big-btn" onClick={onPrev}>
+            ◀ 이전 단계로
+          </button>
+        )}
         <button className="big-btn" onClick={onMenu}>
-          다른 연습 고르기
+          단계 고르기
         </button>
       </div>
     </div>
