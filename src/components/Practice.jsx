@@ -161,7 +161,7 @@ export default function Practice(props) {
         </div>
       </div>
 
-      <div className={`target-box ${mode} ${st.itemDone ? 'done' : ''}`}>
+      <div className={`target-box ${mode} ${level.long ? 'long' : ''} ${st.itemDone ? 'done' : ''}`}>
         <div className="target-line">
           {chars.map((c, i) => {
             const state = i < st.charIdx || st.itemDone ? 'typed' : i === st.charIdx ? 'current' : 'todo';

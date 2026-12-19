@@ -113,10 +113,14 @@ function Home({ onPick }) {
 }
 
 const SECTIONS = [
-  { mode: 'position', name: '자리 연습', sub: '한 글자씩 천천히' },
-  { mode: 'words', name: '낱말 연습', sub: '짧은 단어' },
-  { mode: 'sentences', name: '짧은 글 연습', sub: '짧은 문장' },
+  { id: 'position', name: '자리 연습', sub: '한 글자씩 천천히' },
+  { id: 'words', name: '낱말 연습', sub: '짧은 단어' },
+  { id: 'sentences', name: '글 연습', sub: '짧은 문장 → 긴 문장' },
 ];
+
+// 자리 연습을 묶음(소문자·대문자 등)으로 나눈 언어는 그 묶음으로 보여줌
+const sectionsFor = (lang) =>
+  SECTIONS.flatMap((sec) => (sec.id === 'position' && LESSONS[lang].groups ? LESSONS[lang].groups : [sec]));
 
 function Menu({ lang, levels, done, onStart }) {
   // 아직 안 끝낸 첫 단계를 '이어서 하기'로 추천
@@ -133,14 +137,14 @@ function Menu({ lang, levels, done, onStart }) {
         </button>
       )}
 
-      {SECTIONS.map((sec) => (
-        <section key={sec.mode}>
+      {sectionsFor(lang).map((sec) => (
+        <section key={sec.id}>
           <h2>
             {sec.name} <small>{sec.sub}</small>
           </h2>
           <div className="lesson-grid">
             {levels.map((l, i) =>
-              l.mode !== sec.mode ? null : (
+              (l.section || l.mode) !== sec.id ? null : (
                 <button
                   key={l.id}
                   className={`lesson-btn ${done.includes(l.id) ? 'done' : ''} ${i === nextIdx ? 'next' : ''}`}

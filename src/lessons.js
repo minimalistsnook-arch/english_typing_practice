@@ -26,13 +26,33 @@ export const LESSONS = {
   },
   en: {
     name: '영어',
+    // 자리 연습: 소문자 → 대문자 → 대소문자 섞기 (각각 기본자리 → 아랫줄 → 윗줄 → 전체)
     position: [
-      { id: 'home1', title: '기본자리', desc: 'a s d f  j k l', chars: 'asdfjkl' },
-      { id: 'home2', title: '기본자리 + 검지', desc: 'g h 추가', chars: 'asdfghjkl' },
-      { id: 'top', title: '윗줄', desc: 'q w e r t  y u i o p', chars: 'qwertyuiop' },
-      { id: 'bottom', title: '아랫줄', desc: 'z x c v b  n m', chars: 'zxcvbnm' },
-      { id: 'shift', title: '대문자 (Shift)', desc: 'A S D F J K L', chars: 'ASDFGHJKL' },
-      { id: 'all', title: '전체 복습', desc: '모든 자리를 골고루', chars: 'qwertyuiopasdfghjklzxcvbnm' },
+      { id: 'home1', group: 'lower', title: '소문자 기본자리', desc: 'a s d f  j k l', chars: 'asdfjkl' },
+      { id: 'home2', group: 'lower', title: '소문자 기본자리 + 검지', desc: 'g h 추가', chars: 'asdfghjkl' },
+      { id: 'bottom', group: 'lower', title: '소문자 아랫줄', desc: 'z x c v b  n m', chars: 'zxcvbnm' },
+      { id: 'top', group: 'lower', title: '소문자 윗줄', desc: 'q w e r t  y u i o p', chars: 'qwertyuiop' },
+      { id: 'all', group: 'lower', title: '소문자 전체', desc: 'a ~ z 모든 소문자', chars: 'qwertyuiopasdfghjklzxcvbnm' },
+      { id: 'up-home', group: 'upper', title: '대문자 기본자리', desc: 'A S D F G  H J K L', chars: 'ASDFGHJKL' },
+      { id: 'up-bottom', group: 'upper', title: '대문자 아랫줄', desc: 'Z X C V B  N M', chars: 'ZXCVBNM' },
+      { id: 'up-top', group: 'upper', title: '대문자 윗줄', desc: 'Q W E R T  Y U I O P', chars: 'QWERTYUIOP' },
+      { id: 'up-all', group: 'upper', title: '대문자 전체', desc: 'A ~ Z 모든 대문자', chars: 'QWERTYUIOPASDFGHJKLZXCVBNM' },
+      { id: 'mix-home', group: 'mixed', title: '섞기 기본자리', desc: 'a A s S d D …', chars: 'asdfghjklASDFGHJKL' },
+      { id: 'mix-bottom', group: 'mixed', title: '섞기 아랫줄', desc: 'z Z x X c C …', chars: 'zxcvbnmZXCVBNM' },
+      { id: 'mix-top', group: 'mixed', title: '섞기 윗줄', desc: 'q Q w W e E …', chars: 'qwertyuiopQWERTYUIOP' },
+      {
+        id: 'mix-all',
+        group: 'mixed',
+        title: '섞기 전체',
+        desc: '모든 소문자와 대문자',
+        chars: 'qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM',
+      },
+    ],
+    // 자리 연습을 나눠 보여줄 묶음
+    groups: [
+      { id: 'lower', name: '소문자 연습', sub: 'a b c' },
+      { id: 'upper', name: '대문자 연습', sub: 'Shift + A B C' },
+      { id: 'mixed', name: '대소문자 섞기', sub: 'a A b B' },
     ],
     words: [
       'cat', 'dog', 'sun', 'book', 'milk', 'home', 'tree', 'love', 'hand', 'apple',
@@ -42,10 +62,23 @@ export const LESSONS = {
       'Hello.', 'Thank you.', 'Good morning.', 'I love you.', 'See you tomorrow.',
       'How are you?', 'Nice to meet you.', 'Have a nice day.', 'I am happy.',
     ],
+    // 최상 단계: 대문자·소문자·문장부호가 섞인 긴 문장
+    longSentences: [
+      'Today is a beautiful day.',
+      'My family lives in Seoul, Korea.',
+      'I drink a cup of tea every morning.',
+      'Please call me when you get home.',
+      'Learning something new is always fun.',
+      'Thank you for helping me, my friend.',
+      'We are going to the park on Sunday.',
+      "Don't worry, you are doing very well.",
+      'The quick brown fox jumps over the lazy dog.',
+      'Happy birthday, Grandma! I love you so much.',
+    ],
   },
 };
 
-export const ROUND_SIZE = { position: 20, words: 10, sentences: 5 };
+export const ROUND_SIZE = { position: 20, words: 10, sentences: 5, long: 4 };
 export const PASS_ACCURACY = 80; // 이 정확도 이상이면 '완료'로 보고 다음 단계를 권함
 
 const keyCount = (s) => [...s].reduce((n, ch) => n + analyzeChar(ch).keys.length, 0);
@@ -60,11 +93,31 @@ export function getLevels(lang) {
   const [s1, s2] = halves(byLength(d.sentences));
   const sample = (pool, sep) => pool.slice(0, sep === ', ' ? 4 : 2).join(sep) + ' …';
   return [
-    ...d.position.map((p) => ({ id: `pos-${p.id}`, mode: 'position', title: p.title, desc: p.desc, chars: p.chars })),
+    ...d.position.map((p) => ({
+      id: `pos-${p.id}`,
+      mode: 'position',
+      section: p.group || 'position',
+      title: p.title,
+      desc: p.desc,
+      chars: p.chars,
+    })),
     { id: 'words-1', mode: 'words', title: '낱말 (쉬움)', desc: sample(w1, ', '), pool: w1 },
     { id: 'words-2', mode: 'words', title: '낱말 (어려움)', desc: sample(w2, ', '), pool: w2 },
     { id: 'sent-1', mode: 'sentences', title: '짧은 글 (쉬움)', desc: sample(s1, '  '), pool: s1 },
     { id: 'sent-2', mode: 'sentences', title: '짧은 글 (어려움)', desc: sample(s2, '  '), pool: s2 },
+    ...(d.longSentences
+      ? [
+          {
+            id: 'sent-3',
+            mode: 'sentences',
+            title: '긴 문장 (최상)',
+            desc: '대문자·소문자가 섞인 문장',
+            pool: d.longSentences,
+            size: ROUND_SIZE.long,
+            long: true,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -88,7 +141,7 @@ export function makeRound(level) {
     }
     return items;
   }
-  return shuffle(level.pool).slice(0, ROUND_SIZE[level.mode]);
+  return shuffle(level.pool).slice(0, level.size ?? ROUND_SIZE[level.mode]);
 }
 
 // 끝낸 단계 기억하기 (이 컴퓨터의 브라우저에 저장)
